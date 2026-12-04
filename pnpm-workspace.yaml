@@ -1,0 +1,15 @@
+# pnpm 11 以降は .npmrc の pnpm 固有設定と package.json の pnpm 欄を読まないため、設定はここに置く。
+
+# 公開から 24 時間たっていない版は解決しない(悪意のある公開の大半は 1 時間以内に検出・取り下げられる)。
+minimumReleaseAge: 1440
+
+engineStrict: true
+
+# false の 4 つは pnpm 10 でも実行されておらず、許可しなくても動作に影響しない。
+allowBuilds:
+  esbuild: true
+  unrs-resolver: true
+  '@parcel/watcher': false
+  '@vaadin/vaadin-usage-statistics': false
+  better-sqlite3: false
+  msgpackr-extract: false

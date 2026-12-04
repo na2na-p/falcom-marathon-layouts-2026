@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "timerDisplay",
+  "description": "経過時間のリアルタイム射影 Replicant。activeRun から extension が定期に elapsedAt(now) を再計算して書き出す(秒単位)。graphics は表示のみ。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["gameId", "elapsedSeconds", "status"],
+  "default": { "gameId": null, "elapsedSeconds": 0, "status": "notStarted" },
+  "properties": {
+    "gameId": {
+      "description": "対象 Game の GameId。走なしのときは null",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "minLength": 1 }
+      ]
+    },
+    "elapsedSeconds": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "経過秒(非負整数)。活性 Run の MainTimer から算出した派生値"
+    },
+    "status": {
+      "enum": ["notStarted", "running", "paused", "finished", "forfeit"],
+      "description": "RunnerStatus 列挙 (per-runner state からの derived 値)"
+    }
+  }
+}

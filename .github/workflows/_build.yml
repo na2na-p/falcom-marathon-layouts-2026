@@ -1,0 +1,33 @@
+name: "[build] CI"
+
+# ビルドはコンポーネントごとに異なるため、それぞれ独立して検証する。
+on:
+  workflow_call:
+    inputs:
+      component:
+        description: "Bundle component to validate (dashboard | graphics | extension)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: ${{ inputs.component }}
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup mise
+        uses: ./.github/actions/mise-setup-and-install
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        env:
+          COMPONENT: ${{ inputs.component }}
+        run: pnpm run "build:${COMPONENT}"

@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "spotifyLink",
+  "description": "Spotify Web API 連携(プレイリスト編集系)の接続状態 Replicant。再生系(bgmStatus)とは独立の第 2 系統で、認可の有無だけを表す。書込は extension のみ(spotify-link-projector + 起動時書き戻し)。dashboard は購読のみ。アクセストークン・リフレッシュトークン・認可コード・PKCE verifier は本 Replicant に一切載せない(Replicant は disk 永続かつ全クライアントへ配信されるため)。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "configured",
+    "connected",
+    "authorizedAt",
+    "expiresAt",
+    "pendingAuth",
+    "lastError"
+  ],
+  "default": {
+    "configured": false,
+    "connected": false,
+    "authorizedAt": "",
+    "expiresAt": "",
+    "pendingAuth": false,
+    "lastError": ""
+  },
+  "properties": {
+    "configured": {
+      "type": "boolean",
+      "description": "Spotify 連携が有効化されているか(SPOTIFY_CLIENT_ID 設定済み=true)。false は完全オプトイン未起動"
+    },
+    "connected": {
+      "type": "boolean",
+      "description": "認可済みでプレイリスト操作が可能か。invalid_grant(恒久失敗)でのみ false へ倒し、通信断・5xx・429 では維持する"
+    },
+    "authorizedAt": {
+      "type": "string",
+      "description": "認可が成立した時刻(ISO 8601)。未認可は空文字"
+    },
+    "expiresAt": {
+      "type": "string",
+      "description": "リフレッシュトークンの失効目安(ISO 8601・authorizedAt + 6 か月)。未認可は空文字。更新では延長されないため再認可の期限として表示する"
+    },
+    "pendingAuth": {
+      "type": "boolean",
+      "description": "認可の承認待ち(認可 URL を開いてからコールバック受領まで)。5 分で自動解除する"
+    },
+    "lastError": {
+      "type": "string",
+      "description": "直近の連携エラーの表示用文言。空文字はエラーなし。トークン値は決して含めない"
+    }
+  }
+}

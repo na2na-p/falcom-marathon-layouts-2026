@@ -1,0 +1,230 @@
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: falcom-marathon-layouts-2026
+  # 空のとき Chart.appVersion を tag に採用する。
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# NodeCG は Replicant 状態を Pod 内に持つため複数化できない。
+replicaCount: 1
+
+service:
+  type: ClusterIP
+  port: 9090
+
+# メトリクスは Pod からのみ収集し、Service / HTTPRoute には公開しない。
+metrics:
+  enabled: true
+  port: 9464
+  scrapeAnnotations:
+    # Alloy の収集先を確認してから有効にする。
+    enabled: false
+  podMonitor:
+    # Prometheus Operator の CRD がある cluster で有効にする。
+    enabled: false
+    labels: {}
+    interval: ""
+    relabelings: []
+    metricRelabelings: []
+
+# Gateway と HTTPRoute は独立に切り替える。どちらも Gateway API の
+# CRD と controller (traefik / istio 等) を要する。
+# chart 完結運用: gateway.enabled=true で Gateway を作る。HTTPRoute は自動で
+#   その Gateway を参照するため parentRefs の指定は不要。
+# 共有 Gateway 運用: gateway.enabled=false のまま httpRoute.parentRefs へ
+#   既存 Gateway (例 namespace=traefik / name=traefik-gateway) を指定する。
+gateway:
+  enabled: false
+  className: traefik
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+  annotations: {}
+
+httpRoute:
+  enabled: false
+  # gateway.enabled=true のとき chart 内 Gateway を自動参照するため指定不要。
+  # gateway.enabled=false のときのみ外部 Gateway を指定する (必須)。
+  parentRefs: []
+  hostnames: []
+  annotations: {}
+
+persistence:
+  enabled: true
+  size: 8Gi
+  accessModes:
+    - ReadWriteOnce
+  # 空のとき cluster 既定の StorageClass を使う。
+  storageClassName: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+
+# fsGroup / runAsUser は image の uid (node = 1000) に合わせる。
+# Pod Security Standards の restricted を満たすため、権限の昇格を許可しない。
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  runAsNonRoot: true
+  allowPrivilegeEscalation: false
+  privileged: false
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+
+# ログ収集は k8s.grafana.com/logs: "true" を指定して有効にする。
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+config:
+  # 0.0.0.0 で listen しないと Service 経由で Pod へ到達できない。
+  nodecgHost: "0.0.0.0"
+  env:
+    TZ: Asia/Tokyo
+
+# Sheets の spreadsheet ID。値を入れると平文 env として Pod へ渡る。
+# 空のままにして secret 経由 (ExternalSecret) で同名 env を注入する運用も選べる。
+sheets:
+  masterId: ""
+  # マスタtab の gid。空なら gid=0(先頭タブ)。マスタが先頭タブでないシートでは指定する。
+  masterTabGid: ""
+  # performer tab の gid。空なら 'performer' という名前のタブを読む。
+  performerTabGid: ""
+  liveId: ""
+  liveTabGid: ""
+  # live タブ上の名前付き範囲の名前(ヘッダ行の A セル 1 個に付ける)。指定するとその行から表を書き、
+  # 上の行には触れない。空なら 1 行目起点。
+  liveAnchorName: ""
+
+# extraObjects などが用意した Secret を name で参照し、sheets の各 ID を env へ配線する。
+secret:
+  name: ""
+  envFrom:
+    MASTER_SHEETS_SPREADSHEET_ID: "master-sheets-spreadsheet-id"
+    LIVE_SHEETS_SPREADSHEET_ID: "live-sheets-spreadsheet-id"
+    LIVE_SHEETS_TAB_GID: "live-sheets-tab-gid"
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+# non-GKE Workload Identity Federation for Sheets API.
+# enabled=true で projected SA token + WIF config ConfigMap を mount し
+# GOOGLE_APPLICATION_CREDENTIALS で ADC を WIF 経由に切り替える。
+wif:
+  enabled: false
+  audience: ""
+  gsaEmail: ""
+
+# NodeCG dashboard の `/` は auth check + テンプレート render を伴い数秒応答することがある
+# ため、kubelet 既定の timeoutSeconds: 1 だと probe が timeout して liveness kill → CrashLoop になる。
+probes:
+  startup:
+    enabled: true
+    initialDelaySeconds: 10
+    periodSeconds: 5
+    timeoutSeconds: 10
+    failureThreshold: 30
+  readiness:
+    enabled: true
+    periodSeconds: 10
+    timeoutSeconds: 10
+    failureThreshold: 3
+  liveness:
+    enabled: true
+    periodSeconds: 30
+    timeoutSeconds: 10
+    failureThreshold: 3
+
+# 待機画面 BGM(Spotify Connect / go-librespot)。完全オプトイン。
+# enabled=false(既定)のときは sidecar / config / Service ポート / HTTPRoute ルールを
+# 一切出さず、chart 出力は BGM 無効時と 1 バイトも変わらない。
+bgm:
+  # BGM サブシステム全体の有効化スイッチ。
+  enabled: false
+  # 再生する Spotify プレイリスト URI(例: spotify:playlist:xxxx)。
+  # 空のとき extension は BGM を unconfigured 扱いにして不起動にする。
+  playlistUri: ""
+  # PCM 配信 WebSocket サーバ(relay)のポート。待機画面 graphics の接続先で、
+  # Service の追加ポート・HTTPRoute の /bgm-pcm ルールもこの値を使う。
+  pcmWsPort: 9091
+  # go-librespot の sidecar イメージ。REST/WS の API 差異を避けるためタグを固定する。
+  # v0.8.0 以前にあった「再接続を諦めた後に select が busy loop 化して CPU 1 コアを張り付かせる」
+  # バグの修正は v0.9.0 以降の公式リリースに入っているため、fork ビルドではなく公式 image を使う。
+  # v0.10.x はセッションを永久に失うとプロセスが終了して報告する(zeroconf 無しでは復旧できないため)。
+  # kubelet の再起動で復旧するので、livenessProbe はその保険として残す。
+  image:
+    repository: ghcr.io/devgianlu/go-librespot
+    tag: "v0.10.5"
+  # initContainer(Secret+ConfigMap を書込可能な emptyDir へコピーする)のイメージ。
+  initImage: busybox:1.38
+  # sidecar の livenessProbe(コンテナ内 wget で loopback の GET /status を叩く応答死活)。
+  # セッション永久喪失時や再接続リトライ中は API が無応答になるため、応答死活で故障を検知して
+  # kubelet に再起動させる(interactive 認証モードは自動回復しないため、検知 → 再起動が回復手順)。
+  livenessProbe:
+    enabled: true
+    initialDelaySeconds: 30
+    periodSeconds: 30
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # sidecar / initContainer の resources。go-librespot は音声デコード程度で軽量なため、
+  # nodecg 本体(.Values.resources)とは分けて控えめに設定する。
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 300m
+      memory: 128Mi
+  credentials:
+    # go-librespot の認証状態(state.json)を持つ既存 Secret 名。
+    # Secret の作成自体は chart の責務外(README の手順で別途投入する)。
+    # 空のとき state.json はマウントされない(初回認証前・未設定運用)。
+    existingSecret: ""
+  config:
+    # Spotify Connect のデバイス名(接続先一覧に表示される名前)。
+    deviceName: falcom-marathon-bgm
+  # Spotify 連携(曲一覧・編集)。bgm.enabled=true のときだけ配線される追加オプトインで、
+  # 空のとき連携全体が不起動(ダッシュボードの操作は未設定エラーを返す)。
+  # 対象プレイリストは再生系と同じ bgm.playlistUri を使う(未設定だと曲一覧・反映の操作が
+  # 未設定エラーになる)。
+  spotify:
+    # Spotify アプリのクライアント ID。PKCE 認可で使う公開識別子のため平文で持てる
+    # (秘密鍵は使わない)。認可トークンは Pod 内の data volume 上へ自動永続するため
+    # Secret は不要。
+    clientId: ""
+
+extraObjects: []
+
+# 空の DSN はエラー収集を無効化する。値は実行時のみ渡す。
+sentry:
+  dsn: ""
+  frontendDsn: ""
+  environment: ""
+  # name 指定時は両 DSN を Secret から取得する。
+  existingSecret:
+    name: ""
+    dsnKey: dsn
+    frontendDsnKey: frontendDsn

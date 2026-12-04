@@ -1,0 +1,36 @@
+# build context にはイメージ構築に不要な大物 / 個人設定 / 秘匿情報を含めない。
+# Dockerfile は repo を `COPY . .` するため、ここの除外が image 肥大の防波堤になる。
+
+# Node / pnpm artefacts
+node_modules
+dist
+build
+coverage
+*.log
+*.tsbuildinfo
+
+# VCS / OS
+.git
+.gitignore
+.DS_Store
+
+# 秘匿情報 / ローカル env (image に絶対焼き込まない)
+.env
+.env.*
+!.env.example
+service-account*.json
+*.credentials.json
+
+# テスト / Docs / GitHub Actions (image に不要)
+**/*.test.ts
+**/*.test.tsx
+docs
+.github
+
+# Docker 自身 (build context に含めても無意味)
+Dockerfile
+.dockerignore
+compose.yml
+compose.dev.yml
+docker-compose.yml
+docker

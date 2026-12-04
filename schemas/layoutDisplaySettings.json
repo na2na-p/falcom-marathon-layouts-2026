@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "layoutDisplaySettings",
+  "description": "レイアウト表示設定 Replicant。日付表示トグル(現在日時・開始予定時刻の日付 ON/OFF・最大 36h/日跨ぎ対応)。情報バーとは独立した軽量 UI 設定。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["showDate"],
+  "default": { "showDate": true },
+  "properties": {
+    "showDate": {
+      "type": "boolean",
+      "default": true,
+      "description": "日付表示の ON/OFF。graphics はこの設定を参照して現在日時・開始予定時刻の日付有無を切り替える"
+    }
+  }
+}

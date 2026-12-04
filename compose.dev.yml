@@ -1,0 +1,92 @@
+# 開発者向け hot reload 構成。
+# 使い方:
+#   docker compose -f compose.dev.yml up -d
+#   docker compose -f compose.dev.yml logs -f bundle-watch  # 初回 build 完了確認
+#   open http://localhost:9090/
+#
+# 構成:
+#   - bundle-watch : ホストの src/ を watch して dist/ を継続再生成する。
+#                    pnpm を node:26 image で動かし、node_modules は named volume に隔離
+#                    (ホスト OS の node_modules を上書きしないため)。
+#                    初回 build と bundle prod 依存の install が終わると healthy になる。
+#   - nodecg       : Dockerfile の nodecg-setup stage のみで build (bundle は焼かない)。
+#                    bundle-watch の healthy 待ちでホストの dist/ を bundle として読み込む。
+#
+# 注意: extension の差分を反映するには NodeCG の再起動が必要 (NodeCG は extension の hot reload 非対応):
+#   docker compose -f compose.dev.yml restart nodecg
+# dashboard / graphics は volume mount された dist/ をブラウザ reload で反映できる。
+services:
+  bundle-watch:
+    # tag 再 push 対策で digest pin (Dockerfile と同一 digest を使用)。
+    # tag は完全な版番号で書く(Renovate の minimumReleaseAge を効かせるため。理由は Dockerfile 冒頭)。
+    image: node:26.13.1-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1
+    container_name: falcom-marathon-layouts-2026-watch
+    working_dir: /work
+    environment:
+      CI: "true"
+    volumes:
+      - .:/work
+      # ホスト OS の node_modules を汚さないため named volume に隔離する。
+      - bundle-watch-node-modules:/work/node_modules
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        node scripts/install-pnpm-from-mise-lock.mjs mise.lock /opt/pnpm /usr/local/bin/pnpm
+        pnpm install --frozen-lockfile
+        pnpm run build
+        # bundle 起動に必須の prod 依存を dist/ 内に flat install (extension の external resolve 用)。
+        (cd dist && npm install --omit=dev --omit=optional --no-audit --no-fund --no-package-lock)
+        # healthcheck マーカー (nodecg が wait するための合図)。
+        touch dist/.bundle-ready
+        # 3 つの watcher を並行起動 (dashboard / graphics / extension)。
+        pnpm exec vite build --mode dashboard --watch &
+        pnpm exec vite build --mode graphics --watch &
+        pnpm exec tsup --watch &
+        wait
+    healthcheck:
+      test: ["CMD", "test", "-f", "/work/dist/.bundle-ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 5s
+    restart: unless-stopped
+
+  nodecg:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: nodecg-setup
+      args:
+        NODECG_VERSION: "2.8.1"
+    image: falcom-marathon-layouts-2026-nodecg-base:local
+    container_name: falcom-marathon-layouts-2026-dev
+    ports:
+      - "9090:9090"
+    # Google Sheets 接続用の env (MASTER_SHEETS_SPREADSHEET_ID / MASTER_SHEETS_TAB_GID /
+    # PERFORMER_SHEETS_TAB_GID / LIVE_SHEETS_SPREADSHEET_ID / LIVE_SHEETS_TAB_GID) は
+    # repo root の .env から渡す (.env.example を参照)。.env が無い場合
+    # bundle は unconfigured スタブで起動するため compose 自体は成功する。
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # ホスト側 .env の GOOGLE_APPLICATION_CREDENTIALS は host path 想定なので、コンテナ側では
+      # 下記マウント先で固定上書きする。
+      GOOGLE_APPLICATION_CREDENTIALS: /opt/nodecg/service-account-dev.json
+    volumes:
+      - ./db:/opt/nodecg/db
+      - ./logs:/opt/nodecg/logs
+      # ホストの dist/ を bundle root として注入。bundle-watch の出力を NodeCG が拾う。
+      - ./dist:/opt/nodecg/bundles/falcom-marathon-layouts-2026:ro
+      # Service Account JSON 鍵 (gitignored)。host から read-only bind mount。
+      # cfg/ は image 内に焼き込み済みの nodecg.json (host: 0.0.0.0) を使う構成のため mount しない。
+      - ./service-account-dev.json:/opt/nodecg/service-account-dev.json:ro
+    depends_on:
+      bundle-watch:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  bundle-watch-node-modules:

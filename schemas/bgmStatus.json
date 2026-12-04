@@ -1,0 +1,73 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "bgmStatus",
+  "description": "待機画面 BGM(Spotify Connect / go-librespot 連携)の状態 Replicant。書込は extension のみ(events-client 射影 + 起動時書き戻し)。dashboard/graphics は購読のみ。configured=false は BGM サブシステム未起動(BGM_PLAYLIST_URI 未設定)を表し、この場合は default 値へ強制リセットされる(env を外した後の stale 値を残さないため)。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "configured",
+    "connected",
+    "playbackState",
+    "nowPlaying",
+    "volumePercent",
+    "streamPort"
+  ],
+  "default": {
+    "configured": false,
+    "connected": false,
+    "playbackState": "stopped",
+    "nowPlaying": null,
+    "volumePercent": 0,
+    "streamPort": 0
+  },
+  "properties": {
+    "configured": {
+      "type": "boolean",
+      "description": "BGM サブシステムが起動しているか(BGM_PLAYLIST_URI 設定済み=true)。false は完全オプトイン未起動"
+    },
+    "connected": {
+      "type": "boolean",
+      "description": "go-librespot の WebSocket /events に接続できているか。切断中は false(再接続で true へ復帰)"
+    },
+    "playbackState": {
+      "enum": ["stopped", "playing", "paused"],
+      "description": "再生状態。playing/will_play→playing・paused→paused・stopped/inactive→stopped に写像する(not_playing は無視)"
+    },
+    "nowPlaying": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["trackUri", "trackName", "albumName", "artistNames"],
+      "description": "再生中楽曲のメタデータ。未取得/停止は null",
+      "properties": {
+        "trackUri": {
+          "type": "string",
+          "description": "楽曲の Spotify URI(go-librespot track.uri / metadata.uri)。プレイリスト一覧との同一曲判定に使う。取得できない場合は空文字"
+        },
+        "trackName": {
+          "type": "string",
+          "description": "楽曲名(go-librespot track.name / metadata.name)"
+        },
+        "albumName": {
+          "type": "string",
+          "description": "アルバム名(go-librespot track.album_name / metadata.album_name)"
+        },
+        "artistNames": {
+          "type": "array",
+          "description": "アーティスト名の配列(go-librespot track.artist_names / metadata.artist_names)",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "volumePercent": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "音量(0..100 の百分率整数)。go-librespot の volume/volume_steps から換算し Math.round で整数化する"
+    },
+    "streamPort": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "PCM 配信 WebSocket サーバのポート(graphics の待機画面が ws 接続する先)。未起動は 0"
+    }
+  }
+}

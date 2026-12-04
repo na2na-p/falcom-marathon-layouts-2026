@@ -1,0 +1,341 @@
+{{- include "falcom-marathon-layouts.validateMetricsPort" . -}}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "falcom-marathon-layouts.fullname" . }}
+  labels:
+    {{- include "falcom-marathon-layouts.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "falcom-marathon-layouts.fullname" . }}
+  replicas: {{ .Values.replicaCount }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "falcom-marathon-layouts.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        # ConfigMap 変更時に Pod を作り直すためのハッシュ。
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- $annotations := deepCopy .Values.podAnnotations }}
+        {{- if and .Values.metrics.enabled .Values.metrics.scrapeAnnotations.enabled }}
+        {{- $annotations = mergeOverwrite $annotations (dict
+          "k8s.grafana.com/scrape" "true"
+          "k8s.grafana.com/scrape_port" (toString .Values.metrics.port)
+          "k8s.grafana.com/scrape_path" "/metrics") }}
+        {{- end }}
+        {{- with $annotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "falcom-marathon-layouts.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "falcom-marathon-layouts.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if .Values.bgm.enabled }}
+      initContainers:
+        # Secret(state.json)は read-only マウントのため、go-librespot が state.json を
+        # 書き換えられるよう、ConfigMap の config.yml と Secret の state.json を書込可能な
+        # emptyDir(/config)へコピーしてから sidecar に使わせる。
+        - name: bgm-config-init
+          image: {{ .Values.bgm.initImage | quote }}
+          command:
+            - sh
+            - -c
+            - |
+              cp /bgm-config-src/config.yml /config/config.yml
+              {{- if .Values.bgm.credentials.existingSecret }}
+              cp /bgm-credentials/state.json /config/state.json
+              {{- end }}
+          volumeMounts:
+            - name: bgm-config-src
+              mountPath: /bgm-config-src
+              readOnly: true
+            - name: bgm-config
+              mountPath: /config
+            {{- if .Values.bgm.credentials.existingSecret }}
+            - name: bgm-credentials
+              mountPath: /bgm-credentials
+              readOnly: true
+            {{- end }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.bgm.resources | nindent 12 }}
+      {{- end }}
+      containers:
+        - name: nodecg
+          image: {{ include "falcom-marathon-layouts.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+              protocol: TCP
+            {{- if .Values.metrics.enabled }}
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
+              protocol: TCP
+            {{- end }}
+            {{- if .Values.bgm.enabled }}
+            - name: bgm-pcm
+              containerPort: {{ .Values.bgm.pcmWsPort }}
+              protocol: TCP
+            {{- end }}
+          env:
+            {{- if .Values.metrics.enabled }}
+            - name: METRICS_PORT
+              value: {{ .Values.metrics.port | quote }}
+            {{- end }}
+            {{- if or .Values.metrics.enabled .Values.sentry.dsn .Values.sentry.frontendDsn
+              .Values.sentry.existingSecret.name }}
+            - name: APP_VERSION
+              value: {{ .Values.image.tag | default .Chart.AppVersion | quote }}
+            {{- end }}
+            {{- if .Values.sentry.existingSecret.name }}
+            - name: SENTRY_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.sentry.existingSecret.name | quote }}
+                  key: {{ .Values.sentry.existingSecret.dsnKey | quote }}
+                  optional: true
+            - name: SENTRY_FRONTEND_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.sentry.existingSecret.name | quote }}
+                  key: {{ .Values.sentry.existingSecret.frontendDsnKey | quote }}
+                  optional: true
+            {{- else }}
+            {{- with .Values.sentry.dsn }}
+            - name: SENTRY_DSN
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.sentry.frontendDsn }}
+            - name: SENTRY_FRONTEND_DSN
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- with .Values.sentry.environment }}
+            - name: SENTRY_ENVIRONMENT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- range $name, $value := .Values.config.env }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- if ne (toString .Values.sheets.masterId) "" }}
+            - name: MASTER_SHEETS_SPREADSHEET_ID
+              value: {{ .Values.sheets.masterId | quote }}
+            {{- end }}
+            {{- if ne (toString .Values.sheets.masterTabGid) "" }}
+            - name: MASTER_SHEETS_TAB_GID
+              value: {{ .Values.sheets.masterTabGid | quote }}
+            {{- end }}
+            {{- if ne (toString .Values.sheets.performerTabGid) "" }}
+            - name: PERFORMER_SHEETS_TAB_GID
+              value: {{ .Values.sheets.performerTabGid | quote }}
+            {{- end }}
+            {{- if ne (toString .Values.sheets.liveId) "" }}
+            - name: LIVE_SHEETS_SPREADSHEET_ID
+              value: {{ .Values.sheets.liveId | quote }}
+            {{- end }}
+            {{- if ne (toString .Values.sheets.liveTabGid) "" }}
+            - name: LIVE_SHEETS_TAB_GID
+              value: {{ .Values.sheets.liveTabGid | quote }}
+            {{- end }}
+            {{- if ne (toString .Values.sheets.liveAnchorName) "" }}
+            - name: LIVE_SHEETS_ANCHOR_NAME
+              value: {{ .Values.sheets.liveAnchorName | quote }}
+            {{- end }}
+            {{- if .Values.secret.name }}
+            {{- range $envName, $secretKey := .Values.secret.envFrom }}
+            - name: {{ $envName }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.secret.name }}
+                  key: {{ $secretKey }}
+            {{- end }}
+            {{- end }}
+            {{- if .Values.wif.enabled }}
+            - name: GOOGLE_APPLICATION_CREDENTIALS
+              value: /etc/gcp-wif/wif-config.json
+            {{- end }}
+            {{- if .Values.bgm.enabled }}
+            {{- if .Values.bgm.playlistUri }}
+            # extension のオプトイン判定は env の有無(undefined)で行うため、空文字は注入しない
+            # (空文字を渡すと configured 扱いになり「未設定なのに操作可能」の矛盾を生む)。
+            - name: BGM_PLAYLIST_URI
+              value: {{ .Values.bgm.playlistUri | quote }}
+            {{- end }}
+            # sidecar go-librespot は同一 Pod のため 127.0.0.1 で REST に到達する。
+            - name: BGM_LIBRESPOT_API_URL
+              value: "http://127.0.0.1:3678"
+            - name: BGM_PCM_PIPE_PATH
+              value: "/pipe/bgm.pcm"
+            - name: BGM_PCM_WS_PORT
+              value: {{ .Values.bgm.pcmWsPort | quote }}
+            {{- if .Values.bgm.spotify.clientId }}
+            # Spotify 連携も env の有無でオプトインを判定するため空文字は注入しない。
+            # SPOTIFY_TOKEN_STORE_PATH は既定が data volume 上(/opt/nodecg/db)で正しいため設定しない。
+            - name: SPOTIFY_CLIENT_ID
+              value: {{ .Values.bgm.spotify.clientId | quote }}
+            {{- end }}
+            {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /opt/nodecg/db
+            - name: nodecg-config
+              mountPath: /opt/nodecg/cfg/nodecg.json
+              subPath: nodecg.json
+              readOnly: true
+            {{- if .Values.wif.enabled }}
+            - name: gcp-ksa
+              mountPath: /var/run/secrets/tokens
+              readOnly: true
+            - name: gcp-wif-config
+              mountPath: /etc/gcp-wif
+              readOnly: true
+            {{- end }}
+            {{- if .Values.bgm.enabled }}
+            # go-librespot が書く FIFO を共有(extension の relay が O_RDONLY|O_NONBLOCK で開き続ける)。
+            - name: bgm-pipe
+              mountPath: /pipe
+            {{- end }}
+          {{- if .Values.probes.startup.enabled }}
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: {{ .Values.probes.startup.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.startup.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.startup.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.startup.failureThreshold }}
+          {{- end }}
+          {{- if .Values.probes.readiness.enabled }}
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.readiness.failureThreshold }}
+          {{- end }}
+          {{- if .Values.probes.liveness.enabled }}
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.liveness.failureThreshold }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+        {{- if .Values.bgm.enabled }}
+        # go-librespot(Spotify Connect)。同一 Pod の sidecar として動き、raw PCM を
+        # 共有 FIFO(/pipe/bgm.pcm)へ書く。REST/WS(3678)は localhost のみで露出しない。
+        - name: go-librespot
+          image: "{{ .Values.bgm.image.repository }}:{{ .Values.bgm.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          volumeMounts:
+            # initContainer が Secret+ConfigMap から組み立てた書込可能な config。
+            - name: bgm-config
+              mountPath: /config
+            - name: bgm-pipe
+              mountPath: /pipe
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.bgm.resources | nindent 12 }}
+          {{- if .Values.bgm.livenessProbe.enabled }}
+          # REST API は server.address: localhost により 127.0.0.1 にしか bind しないため、
+          # Pod IP へ接続する httpGet では到達できない。0.0.0.0 bind はクラスタ内ネットワークへの
+          # API 露出になるため採らず、exec でコンテナ内から loopback を叩く。
+          livenessProbe:
+            exec:
+              command:
+                - wget
+                - "-qO-"
+                - "-T"
+                - {{ .Values.bgm.livenessProbe.timeoutSeconds | quote }}
+                - "http://127.0.0.1:3678/status"
+            initialDelaySeconds: {{ .Values.bgm.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.bgm.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.bgm.livenessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.bgm.livenessProbe.failureThreshold }}
+          {{- end }}
+        {{- end }}
+      volumes:
+        - name: nodecg-config
+          configMap:
+            name: {{ include "falcom-marathon-layouts.fullname" . }}
+        {{- if not .Values.persistence.enabled }}
+        - name: data
+          emptyDir: {}
+        {{- end }}
+        {{- if .Values.wif.enabled }}
+        - name: gcp-ksa
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: {{ .Values.wif.audience | quote }}
+                  expirationSeconds: 3600
+                  path: gcp-ksa-token
+        - name: gcp-wif-config
+          configMap:
+            name: {{ include "falcom-marathon-layouts.fullname" . }}-wif
+        {{- end }}
+        {{- if .Values.bgm.enabled }}
+        # nodecg / go-librespot が FIFO を共有する。emptyDir + fsGroup により
+        # 非 root(uid 1000)の nodecg が mkfifo できる(named volume root 所有問題の回避)。
+        - name: bgm-pipe
+          emptyDir: {}
+        # go-librespot が state.json を書き換えられるよう書込可能な config を持つ。
+        - name: bgm-config
+          emptyDir: {}
+        - name: bgm-config-src
+          configMap:
+            name: {{ include "falcom-marathon-layouts.fullname" . }}-bgm
+        {{- if .Values.bgm.credentials.existingSecret }}
+        - name: bgm-credentials
+          secret:
+            secretName: {{ .Values.bgm.credentials.existingSecret }}
+        {{- end }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- if .Values.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          {{- include "falcom-marathon-layouts.selectorLabels" . | nindent 10 }}
+      spec:
+        accessModes:
+          {{- toYaml .Values.persistence.accessModes | nindent 10 }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size | quote }}
+        {{- if .Values.persistence.storageClassName }}
+        storageClassName: {{ .Values.persistence.storageClassName | quote }}
+        {{- end }}
+  {{- end }}

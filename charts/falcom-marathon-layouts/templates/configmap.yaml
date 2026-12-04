@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "falcom-marathon-layouts.fullname" . }}
+  labels:
+    {{- include "falcom-marathon-layouts.labels" . | nindent 4 }}
+data:
+  nodecg.json: |
+    {
+      "host": {{ .Values.config.nodecgHost | quote }},
+      "port": {{ .Values.service.port }}
+    }

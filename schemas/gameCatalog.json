@@ -1,0 +1,86 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "gameCatalog",
+  "description": "マスタ実体カタログ Replicant。GameCatalogDTO に 1:1 対応(順序・進行は持たない・Sheets マスタ tab からの取込結果)。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["games"],
+  "default": { "games": [] },
+  "properties": {
+    "games": {
+      "type": "array",
+      "default": [],
+      "description": "GameDTO の配列(順序は保持しない・GameId 一意性は extension 側で担保)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "estimateSeconds",
+          "defaultPrepSeconds",
+          "performers"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "GameId(Branded VO・非空)"
+          },
+          "title": { "type": "string" },
+          "category": {
+            "type": "string",
+            "description": "任意(GameDTO で optional)。値が無ければキー自体を持たない"
+          },
+          "platform": {
+            "type": "string",
+            "description": "任意(GameDTO で optional)。値が無ければキー自体を持たない"
+          },
+          "estimateSeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "EST(秒・正)"
+          },
+          "defaultPrepSeconds": {
+            "type": "integer",
+            "description": "既定準備時間(符号付き整数秒・前倒し負値可)。GameDTO のキー名と一致"
+          },
+          "aspectRatio": {
+            "enum": ["16:9", "4:3", "21:9", "8:5"],
+            "description": "取り込み範囲のアスペクト比(graphics URL query ?aspect= の既定整合に使う)。toSnapshot は既定 '16:9' を含め常に出力"
+          },
+          "performers": {
+            "type": "array",
+            "minItems": 1,
+            "description": "出演者(走者+解説)・1人以上。走者1人以上の不変条件は extension の reconstruct で担保",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "displayName", "role"],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "PerformerId(Branded VO・非空)"
+                },
+                "displayName": { "type": "string" },
+                "role": {
+                  "enum": ["runner", "commentator"],
+                  "description": "Role 列挙(走者/解説)"
+                },
+                "x": {
+                  "type": "string",
+                  "description": "任意の X ハンドル(Twitter)。値が無ければキー自体を持たない"
+                },
+                "streamingChannel": {
+                  "type": "string",
+                  "description": "任意の配信先(Twitch 限定でない)。値が無ければキー自体を持たない"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

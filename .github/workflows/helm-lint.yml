@@ -1,0 +1,51 @@
+name: "Helm lint"
+
+# Helm chart 変更時のみ lint / template の妥当性を検証する。
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+    paths:
+      - "charts/**"
+      - ".github/workflows/helm-lint.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "charts/**"
+      - ".github/workflows/helm-lint.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  helm-lint:
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+
+      - name: Helm lint (default values)
+        run: helm lint charts/falcom-marathon-layouts
+
+      - name: Helm lint (OCI Free Tier values)
+        run: helm lint charts/falcom-marathon-layouts -f charts/falcom-marathon-layouts/values-oracle-free.yaml
+
+      # template が valid な manifest を出力するかを Gateway 有効構成で検証する。
+      - name: Helm template (gateway enabled)
+        run: |
+          helm template marathon charts/falcom-marathon-layouts \
+            --set gateway.enabled=true \
+            --set 'gateway.hostnames[0]=layouts.example.test' \
+            --set secret.name=marathon-secrets > /dev/null

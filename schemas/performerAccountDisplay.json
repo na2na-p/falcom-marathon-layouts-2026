@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "performerAccountDisplay",
+  "description": "出演者アカウント表示設定 Replicant。配信先と X のハンドルをクロスフェードで交互表示する周期(秒)。情報バー・日付トグルとは独立した軽量 UI 設定。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rotationIntervalSeconds"],
+  "default": { "rotationIntervalSeconds": 15 },
+  "properties": {
+    "rotationIntervalSeconds": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 15,
+      "description": "配信先と X を切り替える周期(秒・正)。graphics はこの値で交互表示の位相を決め、未設定・0 以下は配信先の固定表示に倒す"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "falcom-marathon-layouts.fullname" . }}
+  labels:
+    {{- include "falcom-marathon-layouts.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+    {{- if .Values.bgm.enabled }}
+    - port: {{ .Values.bgm.pcmWsPort }}
+      targetPort: bgm-pcm
+      protocol: TCP
+      name: bgm-pcm
+    {{- end }}
+  selector:
+    {{- include "falcom-marathon-layouts.selectorLabels" . | nindent 4 }}

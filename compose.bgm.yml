@@ -1,0 +1,47 @@
+# 待機画面 BGM(Spotify Connect / go-librespot)override。ローカル開発用(本番は Helm chart による k8s デプロイ)。
+# base の compose.yml と重ねて使う:
+#   docker compose -f compose.yml -f compose.bgm.yml up -d --build
+#
+# go-librespot(別コンテナ)が named volume 上の FIFO へ raw PCM を書き、nodecg(extension)が
+# 実時間ペースで読んで待機画面へ WebSocket 配信する。BGM は BGM_PLAYLIST_URI が設定されたときだけ
+# 起動する完全オプトインのため、この override を重ねても env 未設定なら bgm 機能は不起動。
+services:
+  # named volume は root 所有で作られるが、nodecg は非 root(uid 1000)で動き mkfifo できないため、
+  # 起動前に所有者を合わせる。
+  bgm-pipe-init:
+    image: busybox:1.38
+    command: chown 1000:1000 /pipe
+    volumes:
+      - bgm-pipe:/pipe
+
+  go-librespot:
+    # REST/WS の API 差異を避けるためタグを固定する。v0.8.0 以前にはネットワーク断が約 15 分続くと
+    # CPU 1 コアを張り付かせる busy loop があるため、修正入りの v0.9.0 以降を使う。
+    # v0.10.x はセッションを永久に失うとプロセスが終了するので、restart で復旧させる。
+    image: ghcr.io/devgianlu/go-librespot:v0.10.5
+    container_name: falcom-marathon-layouts-2026-go-librespot
+    depends_on:
+      bgm-pipe-init:
+        condition: service_completed_successfully
+    volumes:
+      # 認証情報(state.json)を含む config。example のみ追跡し実体は gitignore する。
+      - ./bgm/config:/config
+      # FIFO を置く共有 named volume(nodecg と共有)。
+      - bgm-pipe:/pipe
+    # REST(3678)/WS は無認証のため、ホストへは一切公開しない(compose 内部ネットワークに閉じる)。
+    # nodecg extension からはサービス名 go-librespot:3678 で到達する。
+    restart: unless-stopped
+
+  nodecg:
+    depends_on:
+      bgm-pipe-init:
+        condition: service_completed_successfully
+    ports:
+      # PCM 配信 WebSocket。OBS ブラウザソース(ローカル)からのみ到達させるため 127.0.0.1 に束ねる。
+      - "127.0.0.1:9091:9091"
+    volumes:
+      # go-librespot が書く FIFO を共有(extension の reader が O_RDONLY|O_NONBLOCK で開き続ける)。
+      - bgm-pipe:/pipe
+
+volumes:
+  bgm-pipe:

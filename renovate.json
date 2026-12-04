@@ -1,0 +1,69 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigestsToSemver"
+  ],
+	"minimumReleaseAge": "7 days",
+  "timezone": "Asia/Tokyo",
+  "dependencyDashboard": true,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "NodeCG 本体は Dockerfile の ARG と compose の build args に版を直書きしていて、標準の manager では検出されない",
+      "managerFilePatterns": ["/(^|/)Dockerfile$/", "/(^|/)compose(\\.[a-z]+)?\\.yml$/"],
+      "matchStrings": [
+        "NODECG_VERSION(?:=|: \")(?<currentValue>\\d+\\.\\d+\\.\\d+)",
+        "nodecg@(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "nodecg",
+      "datasourceTemplate": "npm"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "依存は範囲指定ではなく正確な版に固定する。範囲指定だと lockfile を作り直すたびに解決結果が動き、どの版で動いていたかが package.json から読めない",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["dependencies", "devDependencies"],
+      "rangeStrategy": "pin"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "npm minor and patch"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchPackageNames": [
+        "eslint",
+        "typescript",
+        "typescript-eslint",
+        "/^@eslint\\//",
+        "/^@types\\//",
+        "/^eslint-/"
+      ],
+      "groupName": "lint and types"
+    },
+    {
+      "matchManagers": ["dockerfile"],
+      "pinDigests": true
+    },
+    {
+      "description": "CI・手元(mise)と配信 image の Node がずれないよう、Node 本体の更新は 1 本にまとめる",
+      "matchManagers": ["mise", "dockerfile", "docker-compose"],
+      "matchPackageNames": ["node"],
+      "groupName": "node.js"
+    },
+    {
+      "description": "mise.toml の pnpm と package.json の packageManager がずれないよう、pnpm 本体の更新は 1 本にまとめる",
+      "matchManagers": ["mise", "npm"],
+      "matchPackageNames": ["pnpm"],
+      "groupName": "pnpm"
+    },
+    {
+      "description": "実行する NodeCG 本体と型定義(@nodecg/types)の版がずれないよう、1 本にまとめる",
+      "matchPackageNames": ["nodecg", "@nodecg/types"],
+      "groupName": "nodecg"
+    }
+  ]
+}

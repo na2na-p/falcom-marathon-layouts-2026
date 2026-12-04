@@ -1,0 +1,29 @@
+{{ include "falcom-marathon-layouts.fullname" . }} をデプロイしました。
+
+NodeCG は単一インスタンス (StatefulSet replica={{ .Values.replicaCount }}) で動作します。
+
+アクセス方法:
+{{- if .Values.httpRoute.enabled }}
+  HTTPRoute 経由で公開しています。
+  {{- with .Values.httpRoute.hostnames }}
+  hostnames:
+  {{- range . }}
+    - http://{{ . }}/
+  {{- end }}
+  {{- else }}
+  hostnames 未設定のため Gateway の listener アドレスへ直接アクセスしてください。
+  {{- end }}
+{{- else }}
+  外部公開は無効です。port-forward でローカル確認できます:
+
+    kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "falcom-marathon-layouts.fullname" . }} {{ .Values.service.port }}:{{ .Values.service.port }}
+
+  その後ブラウザで http://localhost:{{ .Values.service.port }}/ を開きます。
+  OBS Browser Source: http://localhost:{{ .Values.service.port }}/bundles/falcom-marathon-layouts-2026/graphics/
+{{- end }}
+
+{{- if and (not .Values.sheets.masterId) (not .Values.secret.name) }}
+
+[注意] sheets の spreadsheet ID も secret.name も未設定のため Google Sheets 連携は未設定モードです。
+       sheets.* に直接値を入れるか、README の ExternalSecret 例で Secret を用意し secret.name を指定してください。
+{{- end }}

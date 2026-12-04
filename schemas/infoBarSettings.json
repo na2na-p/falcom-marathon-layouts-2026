@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "infoBarSettings",
+  "description": "情報バー設定 Replicant。InfoBarSettingsDTO に 1:1 対応。画面下の可変テキスト表示制御(run 専用)。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["items", "displayMode"],
+  "default": { "items": [], "displayMode": "parallel" },
+  "properties": {
+    "items": {
+      "type": "array",
+      "default": [],
+      "description": "文言項目(文字列の配列)。空配列は空表示として許容",
+      "items": { "type": "string" }
+    },
+    "displayMode": {
+      "enum": ["parallel", "rotation"],
+      "default": "parallel",
+      "description": "DisplayMode 列挙(常時並列/ローテ)。実装の列挙値と一致"
+    },
+    "rotationIntervalSeconds": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "切替間隔(秒・正)。displayMode=rotation のときのみ意味を持つ・parallel ではキー自体を持たない(条件付き必須は extension の InfoBarSettings.create/reconstruct で担保)"
+    }
+  }
+}

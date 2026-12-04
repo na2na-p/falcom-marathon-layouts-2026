@@ -1,0 +1,25 @@
+apiVersion: v2
+name: falcom-marathon-layouts
+description: NodeCG graphics/dashboard bundle for marathon (RTA) broadcast layouts
+
+type: application
+
+# version は chart 自体のバージョン、appVersion は同梱 bundle のバージョン。
+# appVersion は image.tag 未指定時の既定にもなる。
+version: 0.1.0
+appVersion: "0.0.0"
+
+keywords:
+  - nodecg
+  - marathon
+  - rta
+  - broadcast
+  - overlay
+
+home: https://github.com/na2na-p/falcom-marathon-layouts-2026
+sources:
+  - https://github.com/na2na-p/falcom-marathon-layouts-2026
+
+maintainers:
+  - name: na2na
+    url: https://github.com/na2na-p

@@ -1,0 +1,13 @@
+name: mise Setup and Install
+description: Setup mise and install tools
+
+runs:
+    using: "composite"
+    steps:
+      - name: Setup mise
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        env:
+          # mise.toml に [settings] があるとトラストが要求されるため、チェックアウトを信頼する
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+        with:
+          github_token: ${{ github.token }}

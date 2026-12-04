@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "currentGameId",
+  "description": "現在位置の射影 Replicant。liveSchedule の status=current エントリの gameId を表示の一括更新のため別 Replicant に射影する。走の合間・次がない場合は null。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["gameId"],
+  "default": { "gameId": null },
+  "properties": {
+    "gameId": {
+      "description": "現在進行中のゲームの GameId。なしのときは null",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "minLength": 1 }
+      ]
+    }
+  }
+}

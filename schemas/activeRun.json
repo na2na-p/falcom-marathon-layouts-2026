@@ -1,0 +1,105 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "activeRun",
+  "description": "計測 Replicant。アクティブな走 1 本を RunDTO として保持し、走の合間は run=null。timerStatus は走者ごとの RunnerState から算出する。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["run"],
+  "default": { "run": null },
+  "properties": {
+    "run": {
+      "description": "走なしは null。走が存在するときは RunDTO 構造を持つ",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["gameId", "correctionOffsetSeconds", "runnerStates"],
+          "properties": {
+            "gameId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "対象 Game の GameId (集約間参照は ID)"
+            },
+            "anchor": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["actualStartTime"],
+              "description": "実開始アンカー (ActualStartAnchorDTO)。Start 前は未設定 (キー自体を持たない)・Start 後は不変。Game との対応は Run.gameId が single source。",
+              "properties": {
+                "actualStartTime": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "実開始時刻 (ISO 8601・未来不可・不変)"
+                }
+              }
+            },
+            "correctionOffsetSeconds": {
+              "type": "integer",
+              "description": "手修正による共有補正オフセット (秒・整数)。負値も取り得るため minimum を付けない"
+            },
+            "runnerStates": {
+              "type": "array",
+              "minItems": 1,
+              "description": "走者ごとの状態 (RunnerStateDTO)。master catalog 由来の走者を Run.create 直後から 1 名以上保持する。",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "performerId",
+                  "status",
+                  "pausedAccumulationSeconds"
+                ],
+                "properties": {
+                  "performerId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "走者の PerformerId"
+                  },
+                  "status": {
+                    "enum": [
+                      "notStarted",
+                      "running",
+                      "paused",
+                      "finished",
+                      "forfeit"
+                    ],
+                    "description": "RunnerStatus 5 値 (走者ライフサイクル)"
+                  },
+                  "pausedAccumulationSeconds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "per-runner の意図的一時停止累計 (秒・非負)"
+                  },
+                  "lastPausedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "直近の一時停止開始時刻 (ISO 8601・任意・paused 中のみ)"
+                  },
+                  "finishTimeSeconds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "完走/リタイア確定時の elapsed (秒・非負・finished or forfeit のみ)"
+                  },
+                  "forfeitResult": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["reason"],
+                    "description": "リタイア理由 VO (forfeit のみ)",
+                    "properties": {
+                      "reason": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "リタイア理由文字列 (trim 後 0〜200 文字。理由が無い・聞けないときは空文字)"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

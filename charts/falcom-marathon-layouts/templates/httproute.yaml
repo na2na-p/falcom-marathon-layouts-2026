@@ -1,0 +1,45 @@
+{{- if .Values.httpRoute.enabled -}}
+{{- if and (not .Values.gateway.enabled) (not .Values.httpRoute.parentRefs) }}
+{{- fail "gateway.enabled=false のとき httpRoute.parentRefs は必須です" }}
+{{- end }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "falcom-marathon-layouts.fullname" . }}
+  labels:
+    {{- include "falcom-marathon-layouts.labels" . | nindent 4 }}
+  {{- with .Values.httpRoute.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  parentRefs:
+  {{- if .Values.gateway.enabled }}
+    - name: {{ include "falcom-marathon-layouts.fullname" . }}
+  {{- else }}
+    {{- toYaml .Values.httpRoute.parentRefs | nindent 4 }}
+  {{- end }}
+  {{- with .Values.httpRoute.hostnames }}
+  hostnames:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- if .Values.bgm.enabled }}
+    # PCM 配信 WebSocket を同一オリジンの固定パスで到達させる(WS upgrade は Traefik が透過)。
+    # PathPrefix は最長一致が優先されるため / ルールより先に評価される。
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /bgm-pcm
+      backendRefs:
+        - name: {{ include "falcom-marathon-layouts.fullname" . }}
+          port: {{ .Values.bgm.pcmWsPort }}
+    {{- end }}
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: {{ include "falcom-marathon-layouts.fullname" . }}
+          port: {{ .Values.service.port }}
+{{- end }}

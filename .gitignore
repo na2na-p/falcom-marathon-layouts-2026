@@ -1,0 +1,30 @@
+# Node / pnpm
+node_modules/
+.pnpm-store/
+dist/
+build/
+coverage/
+*.log
+.DS_Store
+
+# Docker compose の volume mount 先 / NodeCG が起動時に生成するディレクトリ。
+# cfg/ は Dockerfile (nodecg-setup stage) で nodecg.json (host: 0.0.0.0) を焼き込み済み。
+# repo 側で tracked にする必要は無く、ローカル運用で増えるファイル (bundle config 等) も commit しない。
+cfg/
+db/
+logs/
+
+# ビルド成果物(NodeCG が配信する bundle。dist/ は上の Node / pnpm セクションで除外済み)
+*.tsbuildinfo
+
+# 環境変数・認証情報（Google Sheets サービスアカウント等）
+.env
+.env.*
+!.env.example
+service-account*.json
+*.credentials.json
+
+# go-librespot の設定・認証情報（state.json を含むため）。example のみ追跡する。
+# ディレクトリ自体を除外すると配下ファイルの再包含ができないため、中身をワイルドカードで除外する。
+bgm/config/*
+!bgm/config/config.yml.example

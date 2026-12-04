@@ -1,0 +1,22 @@
+# OCI Always Free (ARM Ampere A1) 向けの上書き例。
+# 公称は 4 OCPU / 24GB だが capacity 枯渇が常態化し、実取得は 1-2 OCPU / 6-12GB 程度を想定する。
+# 実環境の StorageClass / GatewayClass 名に合わせて調整する。
+
+# Ampere A1 は arm64。image が arm64 を含む multi-arch である前提。
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+persistence:
+  enabled: true
+  # block volume の課金単位は最小 50GB だが PVC 要求は 8Gi のままで confirm される。
+  size: 8Gi
+  storageClassName: "oci-bv"
+
+gateway:
+  enabled: false
+  className: istio

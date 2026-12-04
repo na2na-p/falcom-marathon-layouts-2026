@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "description": "ブラウザのエラー収集設定。起動時に環境変数から設定し、永続化しない。DSN が空なら無効。",
+  "additionalProperties": false,
+  "required": [
+    "dsn",
+    "environment",
+    "release"
+  ],
+  "properties": {
+    "dsn": {
+      "type": "string",
+      "description": "ブラウザ用の送信先。空文字は無効。"
+    },
+    "environment": {
+      "type": "string",
+      "description": "実行環境名。"
+    },
+    "release": {
+      "type": "string",
+      "description": "アプリケーションのバージョン。"
+    }
+  },
+  "default": {
+    "dsn": "",
+    "environment": "",
+    "release": ""
+  }
+}

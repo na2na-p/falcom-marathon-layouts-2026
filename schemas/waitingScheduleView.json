@@ -1,0 +1,155 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "waitingScheduleView",
+  "description": "待機画面用の予定射影。liveSchedule と activeRun の変更時および起動時に extension が一括更新する。未開始の current と active 後の予定全件、エンディング時刻に必要な最終非中止ゲームを保持する。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "upcomingEntries",
+    "lastEntry"
+  ],
+  "default": {
+    "upcomingEntries": [],
+    "lastEntry": null
+  },
+  "properties": {
+    "upcomingEntries": {
+      "type": "array",
+      "default": [],
+      "description": "未開始の current を先頭に、active 後の scheduled を順序どおり保持する。表示件数では切り詰めない。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "gameId",
+          "status"
+        ],
+        "properties": {
+          "gameId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "対象 Game の GameId(集約間参照は ID)"
+          },
+          "status": {
+            "enum": [
+              "scheduled",
+              "current",
+              "closing",
+              "finished",
+              "cancelled"
+            ],
+            "description": "ProgressStatus 列挙(予定/現在/枠継続/完了/中止)。closing は走者完走で計測停止した直後の枠継続状態で、graphics は current 同等に表示し dashboard schedule-panel は「次へ進める」明示的 advance を待つ(完了吸収値は closing/finished 共通で持つ)"
+          },
+          "scheduledStartTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "開始予定時刻(ISO 8601・任意)。ScheduledStartTimeCalculator.recalculate の結果が書き戻される導出値"
+          },
+          "overrideScheduledTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "操作者が手動上書きした開始予定時刻のマーカー (マーカー単存・元値不変)。effective = override ?? scheduledStartTime"
+          },
+          "prepTimeSeconds": {
+            "type": "integer",
+            "description": "エントリ単位の準備時間(符号付き整数秒・前倒し負値可・任意)。未指定時は Game.defaultPrepSeconds を採用"
+          },
+          "overridePrepTimeSeconds": {
+            "type": "integer",
+            "description": "操作者が手動上書きした準備時間のマーカー(符号付き整数秒・前倒し負値可)。Calculator は override 値を優先採用し未設定なら prepTimeSeconds(既定/計算値)へフォールバックする"
+          },
+          "actualStartTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "完了吸収値。status=finished のときのみ値を持つ・出来事の発生日時(イベント属性)"
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "壁時計の完了日時(ISO 8601・任意)。経過秒は一時停止・補正により壁時計と一致しないため、後続予定の再計算はこの値を唯一の起点とする"
+          },
+          "finalElapsedSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "完了吸収値。status=finished のときのみ値を持つ・走停止時点の経過(秒・非負)"
+          },
+          "runnerResults": {
+            "type": "array",
+            "description": "完了吸収値。status=finished のときのみ値を持つ・走者別完走タイム",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "performerId",
+                "finishTimeSeconds"
+              ],
+              "properties": {
+                "performerId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "走者の PerformerId"
+                },
+                "finishTimeSeconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "完走タイム(秒・非負)"
+                }
+              }
+            }
+          },
+          "isBackup": {
+            "type": "boolean",
+            "description": "master tab「種別=バックアップ」または LiveSchedule.insertBackup 由来の entry 判定(true=backup・既定 false=schedule)。既定 false は省略・true のときだけキーを保持する(toSnapshot 仕様と整合)"
+          }
+        }
+      }
+    },
+    "lastEntry": {
+      "description": "最終非中止ゲームの ID と実効開始予定時刻。ゲーム不在は null。",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "gameId",
+            "startTime"
+          ],
+          "properties": {
+            "gameId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "最終非中止ゲームの ID"
+            },
+            "startTime": {
+              "description": "上書きを反映した開始予定時刻。未設定は null。",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "endingStartTime": {
+      "description": "最終ゲームの開始予定・EST・エンディング準備時間から算出した開始予定。永続値に含まれない場合は省略可。未算出は null。",
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

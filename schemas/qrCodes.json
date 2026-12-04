@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "qrCodes",
+  "description": "QR コード URL 設定 Replicant。waiting レイアウト右下に表示する QR コード 2 つの URL を保持する(左=ファルコム RTA の X アカウント, 右=スケジュール (Horaro) / WriteBack スプレッドシート)。空文字は未設定を意味し、graphics 側で当該 QR をラベルごと非表示にする(両方未設定なら領域ごと非表示)。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["left", "right"],
+  "default": { "left": "", "right": "" },
+  "properties": {
+    "left": {
+      "type": "string",
+      "default": "",
+      "description": "左 QR の URL(ファルコム RTA の X アカウント想定。空文字は未設定=ラベルごと非表示)"
+    },
+    "right": {
+      "type": "string",
+      "default": "",
+      "description": "右 QR の URL(スケジュール (Horaro) / WriteBack スプレッドシート想定。空文字は未設定=ラベルごと非表示)"
+    }
+  }
+}

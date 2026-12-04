@@ -1,0 +1,38 @@
+# ローカル開発用構成(本番は Helm chart による k8s デプロイ。charts/falcom-marathon-layouts 参照)。
+# 使い方:
+#   docker compose -f compose.yml up -d --build
+#   open http://localhost:9090/
+# OBS Browser Source: http://localhost:9090/bundles/falcom-marathon-layouts-2026/graphics/ (1920x1080)
+#
+# イメージはローカルのソースからビルドする。
+services:
+  nodecg:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NODECG_VERSION: "2.8.1"
+    image: falcom-marathon-layouts-2026:local
+    container_name: falcom-marathon-layouts-2026
+    ports:
+      - "9090:9090"
+    # Google Sheets 接続用の env (MASTER_SHEETS_SPREADSHEET_ID / MASTER_SHEETS_TAB_GID /
+    # PERFORMER_SHEETS_TAB_GID / LIVE_SHEETS_SPREADSHEET_ID / LIVE_SHEETS_TAB_GID) は
+    # repo root の .env から渡す (.env.example を参照)。.env が無い場合
+    # bundle は unconfigured スタブで起動するため compose 自体は成功する。
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # ホスト側 .env の GOOGLE_APPLICATION_CREDENTIALS は host path 想定なので、コンテナ側では
+      # 下記マウント先で固定上書きする。
+      GOOGLE_APPLICATION_CREDENTIALS: /opt/nodecg/service-account-dev.json
+    volumes:
+      # Replicant 永続化先 (NodeCG が自動生成する LevelDB)。
+      - ./db:/opt/nodecg/db
+      # NodeCG ログ。
+      - ./logs:/opt/nodecg/logs
+      # Service Account JSON 鍵 (gitignored)。host から read-only bind mount。
+      # cfg/ は image 内に焼き込み済みの nodecg.json (host: 0.0.0.0) を使う構成のため mount しない。
+      - ./service-account-dev.json:/opt/nodecg/service-account-dev.json:ro
+    restart: unless-stopped

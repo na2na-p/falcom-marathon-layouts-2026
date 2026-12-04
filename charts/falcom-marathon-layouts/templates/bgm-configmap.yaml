@@ -1,0 +1,27 @@
+{{- if .Values.bgm.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "falcom-marathon-layouts.fullname" . }}-bgm
+  labels:
+    {{- include "falcom-marathon-layouts.labels" . | nindent 4 }}
+data:
+  config.yml: |
+    # go-librespot 設定。認証は state.json(Secret 由来)を再利用する対話 OAuth。
+    # 自動再生を止める: 有効だとプレイリスト外の曲を含むステーションへ移り、配信に乗せる権利を
+    # 確認していない曲が流れる。再生開始時には保存されたループ設定（既定で有効）を適用する。
+    disable_autoplay: true
+    device_name: {{ .Values.bgm.config.deviceName | quote }}
+    credentials:
+      type: interactive
+    server:
+      # sidecar は nodecg と同一 Pod(ネットワーク名前空間共有)のため localhost で相互到達する。
+      # コンテナ外へは一切露出しない(Service には載せない)。
+      enabled: true
+      address: localhost
+      port: 3678
+    # 音声は FIFO へ raw PCM(s16le)で書き出し、extension の relay が実時間ペースで読む。
+    audio_backend: pipe
+    audio_output_pipe: /pipe/bgm.pcm
+    audio_output_pipe_format: s16le
+{{- end }}

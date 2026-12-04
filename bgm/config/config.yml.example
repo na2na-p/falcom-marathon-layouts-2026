@@ -1,0 +1,22 @@
+# go-librespot 設定例。実体は bgm/config/config.yml として配置する(認証情報 state.json を含むため
+# bgm/config/ は gitignore・本 example のみ追跡)。初回起動時のログに出る認証 URL を同一マシンの
+# ブラウザで開いて承認すると state.json が生成され、以後は無対話で再認証される。
+# 自動再生を止める: 有効だとプレイリストを流し終えた後にプレイリスト外の曲を含むステーションへ移り、
+# 配信に乗せる権利を確認していない曲が流れる。再生開始時には保存されたループ設定（既定で有効）を適用する。
+disable_autoplay: true
+device_name: falcom-marathon-bgm
+
+# 認証は対話 OAuth。承認済み credentials は config ディレクトリの state.json に永続化される。
+credentials:
+  type: interactive
+
+server:
+  enabled: true
+  # 既定の localhost はコンテナ間到達不能(nodecg から go-librespot へ届かない)。0.0.0.0 で待受ける。
+  address: "0.0.0.0"
+  port: 3678
+
+# 音声は FIFO へ raw PCM(s16le)で書き出す。extension の reader が実時間ペースで読む。
+audio_backend: pipe
+audio_output_pipe: /pipe/bgm.pcm
+audio_output_pipe_format: s16le

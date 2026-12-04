@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "bgmBarFrameOnly",
+  "description": "待機画面の楽曲表記バーを「枠だけ(テキストなし)」で常時表示するフェイルセーフスイッチ Replicant。go-librespot / Spotify 経路が使えないとき、OBS 側の曲名オーバーレイを重ねる運用へ切り替えるために使う。書込は dashboard からの bgm:setBarFrameOnly ハンドラのみ、graphics は購読のみ。BGM の設定状態(BGM_PLAYLIST_URI 等)とは独立で、未設定でも操作できる。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["enabled"],
+  "default": { "enabled": false },
+  "properties": {
+    "enabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "枠だけ表示の ON/OFF。true の間は再生状態・楽曲メタデータに関わらず waiting に空の枠を出し続ける"
+    }
+  }
+}

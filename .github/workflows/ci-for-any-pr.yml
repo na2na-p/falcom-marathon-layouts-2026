@@ -1,0 +1,135 @@
+# カテゴリジョブを追加したら ci-summary の needs にも必ず追加すること。
+# 漏れると失敗しても ci-summary が成功し、マージをブロックできない。
+name: "CI for any PR"
+
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# paths-filter が PR の変更ファイルを GitHub API で取得するため pull-requests: read が必要。
+# 制限付きデフォルトトークンでは未付与だと "Resource not accessible by integration" で失敗する。
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  detect-changes:
+    runs-on: "ubuntu-latest"
+    outputs:
+      dashboard: ${{ steps.changes.outputs.dashboard }}
+      graphics: ${{ steps.changes.outputs.graphics }}
+      extension: ${{ steps.changes.outputs.extension }}
+      any: ${{ steps.changes.outputs.dashboard == 'true' || steps.changes.outputs.graphics == 'true' || steps.changes.outputs.extension == 'true' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Detect changes
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: changes
+        with:
+          # 共有ソース(domain/application/infrastructure・ルート設定・CIワークフロー)は全コンポーネントに波及。
+          filters: |
+            shared: &shared
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'tsconfig*.json'
+              - 'eslint.config.mjs'
+              - 'vite.config.ts'
+              - 'tsup.config.ts'
+              - 'mise.toml'
+              - 'mise.lock'
+              - '.github/actions/mise-setup-and-install/**'
+              - 'src/domain/**'
+              - 'src/application/**'
+              - 'src/infrastructure/**'
+              - 'src/test/**'
+              - 'schemas/**'
+              - 'vitest.setup.ts'
+              - '.github/workflows/ci-for-any-pr.yml'
+              - '.github/workflows/_*.yml'
+            dashboard:
+              - *shared
+              - 'src/bundle/dashboard/**'
+            graphics:
+              - *shared
+              - 'src/bundle/graphics/**'
+            extension:
+              - *shared
+              - 'src/bundle/extension/**'
+
+  type-check:
+    if: needs.detect-changes.outputs.any == 'true' || github.event_name == 'push'
+    needs: detect-changes
+    uses: ./.github/workflows/_type-check.yml
+
+  lint:
+    if: needs.detect-changes.outputs.any == 'true' || github.event_name == 'push'
+    needs: detect-changes
+    uses: ./.github/workflows/_lint.yml
+
+  unit-test:
+    if: needs.detect-changes.outputs.any == 'true' || github.event_name == 'push'
+    needs: detect-changes
+    uses: ./.github/workflows/_unit-test.yml
+
+  scenario-test:
+    if: needs.detect-changes.outputs.any == 'true' || github.event_name == 'push'
+    needs: detect-changes
+    uses: ./.github/workflows/_scenario-test.yml
+
+  build-dashboard:
+    if: needs.detect-changes.outputs.dashboard == 'true' || github.event_name == 'push'
+    needs: detect-changes
+    uses: ./.github/workflows/_build.yml
+    with:
+      component: dashboard
+
+  build-graphics:
+    if: needs.detect-changes.outputs.graphics == 'true' || github.event_name == 'push'
+    needs: detect-changes
+    uses: ./.github/workflows/_build.yml
+    with:
+      component: graphics
+
+  build-extension:
+    if: needs.detect-changes.outputs.extension == 'true' || github.event_name == 'push'
+    needs: detect-changes
+    uses: ./.github/workflows/_build.yml
+    with:
+      component: extension
+
+  ci-summary:
+    runs-on: "ubuntu-latest"
+    needs: [detect-changes, type-check, lint, unit-test, scenario-test, build-dashboard, build-graphics, build-extension]
+    if: always()
+    steps:
+      - name: Check all job results
+        env:
+          DETECT_RESULT: ${{ needs.detect-changes.result }}
+          HAS_BAD_RESULT: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          echo "${NEEDS_JSON}"
+          # detect-changes の失敗は全カテゴリの skip を招くため、偽緑にならないようガードする。
+          if [[ "${DETECT_RESULT}" != "success" ]]; then
+            echo "::error::detect-changes が成功しませんでした(${DETECT_RESULT})。"
+            exit 1
+          fi
+          if [[ "${HAS_BAD_RESULT}" == "true" ]]; then
+            echo "::error::失敗または中止されたジョブがあります。"
+            exit 1
+          fi
+          echo "すべてのジョブが成功、または対象外で実行されませんでした。"

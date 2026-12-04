@@ -1,0 +1,27 @@
+name: "[type-check] CI"
+
+# why コンポーネントごとに分けない: tsconfig は単一のソースツリー全体を対象にしており、
+# コンポーネントごとに流すと同じ型検査が同じ runner で重複実行されるだけになる。
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  type-check:
+    name: type-check
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup mise
+        uses: ./.github/actions/mise-setup-and-install
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: pnpm run type-check

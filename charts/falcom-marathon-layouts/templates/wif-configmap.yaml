@@ -1,0 +1,21 @@
+{{- if .Values.wif.enabled -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "falcom-marathon-layouts.fullname" . }}-wif
+  labels:
+    {{- include "falcom-marathon-layouts.labels" . | nindent 4 }}
+data:
+  wif-config.json: |
+    {
+      "type": "external_account",
+      "audience": {{ .Values.wif.audience | quote }},
+      "subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
+      "token_url": "https://sts.googleapis.com/v1/token",
+      "credential_source": {
+        "file": "/var/run/secrets/tokens/gcp-ksa-token",
+        "format": { "type": "text" }
+      },
+      "service_account_impersonation_url": "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{{ .Values.wif.gsaEmail }}:generateAccessToken"
+    }
+{{- end }}

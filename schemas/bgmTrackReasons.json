@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "bgmTrackReasons",
+  "description": "楽曲 URI ごとの選曲理由を保持する永続 Replicant。書込は dashboard からの bgm:setTrackReason ハンドラのみ、dashboard と graphics は購読する。entries が空の場合は登録された理由がないことを表す。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["entries"],
+  "default": { "entries": [] },
+  "properties": {
+    "entries": {
+      "type": "array",
+      "description": "trackUri と選曲理由の一覧。空配列は理由が未登録であることを表す",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["trackUri", "reason"],
+        "properties": {
+          "trackUri": { "type": "string", "minLength": 1, "description": "Spotify の楽曲 URI" },
+          "reason": { "type": "string", "minLength": 1, "description": "待機画面に表示する選曲理由" }
+        }
+      }
+    }
+  }
+}
